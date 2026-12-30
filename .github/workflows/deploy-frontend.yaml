@@ -1,0 +1,105 @@
+name: Deploy EventSphere frontend
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to S3 and refresh CloudFront (leave off to test AWS access)
+        type: boolean
+        default: false
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: eventsphere-frontend
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Yashnick14/EventSphere'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require successful CI for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&status=success" --jq '.total_count')
+          if [ "$count" -lt 1 ]; then
+            echo "::error::Wait for EventSphere CI to pass on this commit before deploying."
+            exit 1
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Build frontend
+        working-directory: frontend
+        env:
+          VITE_EVENT_API_URL: https://d2niywy46u7bo9.cloudfront.net
+          VITE_RESERVATION_API_URL: https://d2niywy46u7bo9.cloudfront.net
+          VITE_TICKETING_API_URL: https://d2niywy46u7bo9.cloudfront.net
+          VITE_COGNITO_REGION: ap-south-1
+          VITE_COGNITO_USER_POOL_ID: ap-south-1_P7Q3iv5hw
+          VITE_COGNITO_CLIENT_ID: 3u8tj7qp9clejeef4h2jleq76u
+          VITE_PAYPAL_CLIENT_ID: ${{ vars.VITE_PAYPAL_CLIENT_ID }}
+          VITE_RATE_CREDIT_URL: https://www.exchangerate-api.com
+          VITE_FONT_URL: 'https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap'
+        run: |
+          : "${VITE_PAYPAL_CLIENT_ID:?Set the PayPal sandbox client ID in repository variables}"
+          npm run build
+          test -s dist/index.html
+          if grep -q '%VITE_' dist/index.html; then exit 1; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: react-site
+          path: frontend/dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      BUCKET: eventsphere-s3-cloudfront-stack-sitebucket-5mqcahadzmxk
+      DISTRIBUTION: EIEH0AP74MU0X
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: react-site
+          path: dist
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
+        with:
+          aws-region: ap-south-1
+          role-to-assume: arn:aws:iam::970684563403:role/EventSphere-GitHub-OIDC-Stack-FrontendRole-Wl5dSjBvCwF9
+          allowed-account-ids: '970684563403'
+          role-session-name: EventSphere-${{ github.run_id }}
+          role-duration-seconds: 900
+      - name: Verify temporary AWS access
+        run: |
+          test -s dist/index.html
+          aws sts get-caller-identity --query Arn --output text
+          aws s3api head-bucket --bucket "$BUCKET"
+      - name: Publish assets before index.html
+        if: inputs.publish
+        run: |
+          aws s3 cp dist/ "s3://$BUCKET/" --recursive --exclude 'index.html' --only-show-errors
+          aws s3 cp dist/index.html "s3://$BUCKET/index.html" --cache-control 'no-cache' --content-type 'text/html' --only-show-errors
+          id=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" --paths '/*' --query Invalidation.Id --output text)
+          aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION" --id "$id"
+          curl -fsS https://d2niywy46u7bo9.cloudfront.net/index.html -o published.html
+          cmp dist/index.html published.html
