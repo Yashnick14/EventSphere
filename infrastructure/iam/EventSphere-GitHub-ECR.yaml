@@ -1,0 +1,42 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Publish EventSphere backend images from GitHub main to Mumbai ECR
+Resources:
+  Publisher:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: EventSphere-GitHub-ECR-Publisher
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub 'arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com'
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: 'repo:Yashnick14@167408262/EventSphere@1518203406:ref:refs/heads/main'
+      Policies:
+        - PolicyName: PublishBackendImages
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - ecr:DescribeImages
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:InitiateLayerUpload
+                  - ecr:UploadLayerPart
+                  - ecr:CompleteLayerUpload
+                  - ecr:PutImage
+                  - ecr:BatchGetImage
+                Resource:
+                  - !Sub 'arn:aws:ecr:ap-south-1:${AWS::AccountId}:repository/eventsphere/event-service'
+                  - !Sub 'arn:aws:ecr:ap-south-1:${AWS::AccountId}:repository/eventsphere/reservation-service'
+                  - !Sub 'arn:aws:ecr:ap-south-1:${AWS::AccountId}:repository/eventsphere/ticketing-service'
+Outputs:
+  PublisherArn:
+    Value: !GetAtt Publisher.Arn
