@@ -1,0 +1,55 @@
+name: EventSphere CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      dynamodb:
+        image: amazon/dynamodb-local:latest
+        ports:
+          - 8000:8000
+    env:
+      AWS_REGION: ap-south-1
+      DYNAMODB_ENDPOINT: http://127.0.0.1:8000
+      AWS_EC2_METADATA_DISABLED: 'true'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        shell: bash
+        run: |
+          for folder in frontend backend/event-service backend/reservation-service backend/ticketing-service; do
+            (cd "$folder" && npm ci)
+          done
+      - name: Lint and build React
+        working-directory: frontend
+        run: |
+          npm run lint
+          npm run build
+      - name: Wait for DynamoDB Local
+        run: curl --retry 10 --retry-connrefused --retry-delay 2 --max-time 5 -sS -o /dev/null "$DYNAMODB_ENDPOINT"
+      - name: Run microservice tests
+        shell: bash
+        run: |
+          for folder in backend/event-service backend/reservation-service backend/ticketing-service; do
+            for file in "$folder"/tests/*.test.mjs; do
+              echo "::group::$file"
+              (cd "$folder" && node "tests/$(basename "$file")")
+              echo "::endgroup::"
+            done
+          done
