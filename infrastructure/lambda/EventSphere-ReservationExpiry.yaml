@@ -1,0 +1,83 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: EventSphere Mumbai reservation expiry. Manual dry run by default.
+Parameters:
+  ExpiryRoleArn:
+    Type: String
+Resources:
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/EventSphere-ReservationExpiry
+      RetentionInDays: 7
+  Expiry:
+    Type: AWS::Lambda::Function
+    DependsOn: Logs
+    Properties:
+      FunctionName: EventSphere-ReservationExpiry
+      Role: !Ref ExpiryRoleArn
+      Runtime: nodejs22.x
+      Handler: index.handler
+      Timeout: 60
+      MemorySize: 256
+      Code:
+        ZipFile: |
+          const { DynamoDBClient } = require("@aws-sdk/client-dynamodb");
+          const { DynamoDBDocumentClient, ScanCommand, TransactWriteCommand } = require("@aws-sdk/lib-dynamodb");
+          const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+          const reservations = "EventSphere-Reservations";
+          const capacity = "EventSphere-Capacity";
+          
+          exports.handler = async (event = {}) => {
+            const dryRun = event.dryRun !== false;
+            const now = new Date().toISOString();
+            const pending = "reservationStatus = :pending AND paymentStatus = :pending AND expiresAt <= :now";
+            const values = {":pending":"PENDING", ":now":now};
+            const result = {dryRun, eligible:0, released:0, skipped:0, failed:0};
+            let cursor;
+            do {
+              const page = await db.send(new ScanCommand({
+                TableName: reservations, ExclusiveStartKey: cursor,
+                FilterExpression: pending, ExpressionAttributeValues: values
+              }));
+              for (const hold of page.Items || []) {
+                const {reservationId, eventId, attendeeId, quantity, expiresAt} = hold;
+                if (!reservationId || !eventId || !attendeeId || !Number.isSafeInteger(quantity) ||
+                    quantity < 1 || !Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt)>Date.parse(now)) {
+                  result.failed++;
+                  continue;
+                }
+                result.eligible++;
+                if (dryRun) continue;
+                try {
+                  await db.send(new TransactWriteCommand({TransactItems:[
+                    {Update:{
+                      TableName: reservations, Key:{reservationId},
+                      UpdateExpression:"SET reservationStatus = :expired, expiredAt = :now",
+                      ConditionExpression:pending+" AND attendeeId = :owner AND eventId = :event AND quantity = :qty AND expiresAt = :deadline",
+                      ExpressionAttributeValues:{...values,":expired":"EXPIRED",":owner":attendeeId,":event":eventId,":qty":quantity,":deadline":expiresAt}
+                    }},
+                    {Update:{
+                      TableName: capacity, Key:{eventId},
+                      UpdateExpression:"SET remainingCapacity = remainingCapacity + :qty",
+                      ConditionExpression:"attribute_exists(remainingCapacity) AND remainingCapacity >= :zero AND totalCapacity >= :qty",
+                      ExpressionAttributeValues:{":qty":quantity,":zero":0}
+                    }}
+                  ]}));
+                  result.released++;
+                } catch(error) {
+                  if (error.CancellationReasons?.[0]?.Code==="ConditionalCheckFailed") result.skipped++;
+                  else {
+                    result.failed++;
+                    console.error(JSON.stringify({event:"expiry_failed",error:error.name,correlationId:hold.correlationId}));
+                  }
+                }
+              }
+              cursor = page.LastEvaluatedKey;
+            } while(cursor);
+            console.log(JSON.stringify(result));
+            if(result.failed) throw Error("Reservation expiry needs review");
+            return result;
+          };
+Outputs:
+  ExpiryFunctionArn:
+    Value: !GetAtt Expiry.Arn

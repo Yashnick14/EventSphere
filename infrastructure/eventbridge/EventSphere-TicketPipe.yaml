@@ -1,0 +1,81 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Route new pending ticket requests from DynamoDB Streams to SQS in Mumbai
+Parameters:
+  StreamArn:
+    Type: String
+    AllowedPattern: 'arn:aws:dynamodb:ap-south-1:[0-9]{12}:table/EventSphere-TicketRequests/stream/.+'
+Resources:
+  DeliveryFailures:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: EventSphere-TicketPipe-DLQ
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+  RequireTLS:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref DeliveryFailures]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 'sqs:*'
+            Resource: !GetAtt DeliveryFailures.Arn
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+  PipeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: pipes.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: DeliverTicketRequests
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:DescribeStream, dynamodb:GetRecords, dynamodb:GetShardIterator]
+                Resource: !Ref StreamArn
+              - Effect: Allow
+                Action: dynamodb:ListStreams
+                Resource: '*'
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource:
+                  - !Sub 'arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:EventSphere-TicketIssuance'
+                  - !GetAtt DeliveryFailures.Arn
+  TicketPipe:
+    Type: AWS::Pipes::Pipe
+    Properties:
+      Name: EventSphere-TicketRequests
+      DesiredState: RUNNING
+      RoleArn: !GetAtt PipeRole.Arn
+      Source: !Ref StreamArn
+      SourceParameters:
+        DynamoDBStreamParameters:
+          StartingPosition: TRIM_HORIZON
+          BatchSize: 1
+          MaximumRetryAttempts: 5
+          DeadLetterConfig:
+            Arn: !GetAtt DeliveryFailures.Arn
+        FilterCriteria:
+          Filters:
+            - Pattern: '{"eventName":["INSERT"],"dynamodb":{"NewImage":{"status":{"S":["PENDING"]}}}}'
+      Target: !Sub 'arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:EventSphere-TicketIssuance'
+      TargetParameters:
+        InputTemplate: '{"requestId": <$.dynamodb.Keys.requestId.S>, "correlationId": <$.dynamodb.NewImage.correlationId.S>}'
+Outputs:
+  PipeArn:
+    Value: !GetAtt TicketPipe.Arn
+  DeliveryFailureArn:
+    Value: !GetAtt DeliveryFailures.Arn

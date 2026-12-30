@@ -1,0 +1,105 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: eventsphere-bootstrap
+  namespace: eventsphere
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: eventsphere-root
+  namespace: eventsphere
+spec:
+  isCA: true
+  commonName: EventSphere Pilot Root
+  secretName: eventsphere-root-key
+  duration: 8760h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Never
+  usages: [cert sign, crl sign, digital signature]
+  issuerRef:
+    name: eventsphere-bootstrap
+    kind: Issuer
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: eventsphere-ca
+  namespace: eventsphere
+spec:
+  ca:
+    secretName: eventsphere-root-key
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: event-service
+  namespace: eventsphere
+spec:
+  secretName: event-service-tls
+  duration: 2160h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages: [digital signature, server auth]
+  dnsNames:
+    - event-service
+    - event-service.eventsphere
+    - event-service.eventsphere.svc
+    - event-service.eventsphere.svc.cluster.local
+  issuerRef:
+    name: eventsphere-ca
+    kind: Issuer
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: reservation-service
+  namespace: eventsphere
+spec:
+  secretName: reservation-service-tls
+  duration: 2160h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages: [digital signature, server auth]
+  dnsNames:
+    - reservation-service
+    - reservation-service.eventsphere
+    - reservation-service.eventsphere.svc
+    - reservation-service.eventsphere.svc.cluster.local
+  issuerRef:
+    name: eventsphere-ca
+    kind: Issuer
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ticketing-service
+  namespace: eventsphere
+spec:
+  secretName: ticketing-service-tls
+  duration: 2160h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages: [digital signature, server auth]
+  dnsNames:
+    - ticketing-service
+    - ticketing-service.eventsphere
+    - ticketing-service.eventsphere.svc
+    - ticketing-service.eventsphere.svc.cluster.local
+  issuerRef:
+    name: eventsphere-ca
+    kind: Issuer

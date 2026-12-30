@@ -1,0 +1,74 @@
+[
+  {
+    "id": "EVT001",
+    "title": "Colombo Music Festival",
+    "venue": "Outdoor Arena, Colombo",
+    "category": "Music",
+    "date": "2027-02-15",
+    "time": "18:00",
+    "description": "An evening of live music featuring contemporary Sri Lankan artists and bands.",
+    "priceLkr": 3500,
+    "capacity": 500,
+    "organiserId": "ORG001"
+  },
+  {
+    "id": "EVT002",
+    "title": "The Midnight Stage",
+    "venue": "Central Theatre, Kandy",
+    "category": "Theatre",
+    "date": "2027-02-20",
+    "time": "17:30",
+    "description": "A theatrical performance exploring friendship, ambition and unexpected discoveries.",
+    "priceLkr": 2000,
+    "capacity": 150,
+    "organiserId": "ORG002"
+  },
+  {
+    "id": "EVT003",
+    "title": "Introduction to Photography",
+    "venue": "Creative Studio, Colombo",
+    "category": "Workshops",
+    "date": "2027-02-25",
+    "time": "09:00",
+    "description": "A practical photography workshop covering camera settings, lighting and composition.",
+    "priceLkr": 2500,
+    "capacity": 30,
+    "organiserId": "ORG003"
+  },
+  {
+    "id": "EVT004",
+    "title": "Acoustic Sunset",
+    "venue": "Beachside Arena, Galle",
+    "category": "Music",
+    "date": "2027-03-05",
+    "time": "17:00",
+    "description": "Enjoy a relaxing evening of acoustic performances overlooking the ocean.",
+    "priceLkr": 3000,
+    "capacity": 200,
+    "organiserId": "ORG001"
+  },
+  {
+    "id": "EVT005",
+    "title": "A Night of Comedy",
+    "venue": "City Theatre, Colombo",
+    "category": "Theatre",
+    "date": "2027-03-12",
+    "time": "19:00",
+    "description": "An entertaining evening of live comedy and humorous theatrical performances.",
+    "priceLkr": 1800,
+    "capacity": 120,
+    "organiserId": "ORG002"
+  },
+  {
+    "id": "EVT006",
+    "title": "Digital Art Workshop",
+    "venue": "Innovation Hub, Kandy",
+    "category": "Workshops",
+    "date": "2027-03-18",
+    "time": "10:00",
+    "description": "Learn digital illustration techniques through guided practical activities.",
+    "priceLkr": 1500,
+    "capacity": 20,
+    "organiserId": "ORG003"
+  }
+]

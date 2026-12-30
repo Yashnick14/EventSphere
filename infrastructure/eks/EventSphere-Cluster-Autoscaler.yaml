@@ -1,0 +1,70 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: EventSphere Cluster Autoscaler IAM permissions and optional EKS Pod Identity
+Parameters:
+  AssociateAutoscaler:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+Conditions:
+  ClusterReady: !Equals [!Ref AssociateAutoscaler, 'true']
+Resources:
+  AutoscalerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: pods.eks.amazonaws.com
+            Action: [sts:AssumeRole, sts:TagSession]
+            Condition:
+              StringEquals:
+                aws:RequestTag/kubernetes-namespace: kube-system
+                aws:RequestTag/kubernetes-service-account: cluster-autoscaler
+                aws:RequestTag/eks-cluster-arn: !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/eventsphere'
+      Policies:
+        - PolicyName: EventSphereNodeScaling
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: DiscoverNodes
+                Effect: Allow
+                Action:
+                  - autoscaling:DescribeAutoScalingGroups
+                  - autoscaling:DescribeAutoScalingInstances
+                  - autoscaling:DescribeLaunchConfigurations
+                  - autoscaling:DescribeScalingActivities
+                  - autoscaling:DescribeTags
+                  - ec2:DescribeImages
+                  - ec2:DescribeInstanceTypes
+                  - ec2:DescribeLaunchTemplateVersions
+                  - ec2:GetInstanceTypesFromInstanceRequirements
+                  - eks:DescribeNodegroup
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: !Ref AWS::Region
+              - Sid: ScaleEventSphereOnly
+                Effect: Allow
+                Action:
+                  - autoscaling:SetDesiredCapacity
+                  - autoscaling:TerminateInstanceInAutoScalingGroup
+                Resource: !Sub 'arn:${AWS::Partition}:autoscaling:${AWS::Region}:${AWS::AccountId}:autoScalingGroup:*:autoScalingGroupName/*'
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/k8s.io/cluster-autoscaler/enabled: 'true'
+                    aws:ResourceTag/k8s.io/cluster-autoscaler/eventsphere: owned
+  AutoscalerIdentity:
+    Type: AWS::EKS::PodIdentityAssociation
+    Condition: ClusterReady
+    Properties:
+      ClusterName: eventsphere
+      Namespace: kube-system
+      ServiceAccount: cluster-autoscaler
+      RoleArn: !GetAtt AutoscalerRole.Arn
+Outputs:
+  AutoscalerRoleArn:
+    Value: !GetAtt AutoscalerRole.Arn
+  AssociationEnabled:
+    Value: !Ref AssociateAutoscaler

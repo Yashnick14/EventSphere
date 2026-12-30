@@ -1,0 +1,52 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: EventSphere private repositories. Deploy Hyderabad first, then Mumbai.
+Conditions:
+  IsMumbai: !Equals [!Ref 'AWS::Region', ap-south-1]
+Resources:
+  EventRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: eventsphere/event-service
+      ImageTagMutability: IMMUTABLE
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      ImageScanningConfiguration:
+        ScanOnPush: true
+  ReservationRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: eventsphere/reservation-service
+      ImageTagMutability: IMMUTABLE
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      ImageScanningConfiguration:
+        ScanOnPush: true
+  TicketingRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: eventsphere/ticketing-service
+      ImageTagMutability: IMMUTABLE
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      ImageScanningConfiguration:
+        ScanOnPush: true
+  MumbaiReplication:
+    Condition: IsMumbai
+    Type: AWS::ECR::ReplicationConfiguration
+    Properties:
+      ReplicationConfiguration:
+        Rules:
+          - Destinations:
+              - Region: ap-south-2
+                RegistryId: !Ref AWS::AccountId
+            RepositoryFilters:
+              - Filter: eventsphere/
+                FilterType: PREFIX_MATCH
+Outputs:
+  EventUri:
+    Value: !GetAtt EventRepository.RepositoryUri
+  ReservationUri:
+    Value: !GetAtt ReservationRepository.RepositoryUri
+  TicketingUri:
+    Value: !GetAtt TicketingRepository.RepositoryUri
+

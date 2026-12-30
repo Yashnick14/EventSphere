@@ -1,0 +1,72 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: eventsphere-api
+  namespace: eventsphere
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/subnets: subnet-0603b3324c62bd84c,subnet-0621d2b48d4e924c2,subnet-0e88510012ca4ac97
+    alb.ingress.kubernetes.io/security-groups: EventSphere-Private-ALB
+    alb.ingress.kubernetes.io/manage-backend-security-group-rules: "true"
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:ap-south-1:970684563403:certificate/b791977f-7596-478f-b594-0c4f3c5c7648
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
+    alb.ingress.kubernetes.io/backend-protocol: HTTPS
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTPS
+    alb.ingress.kubernetes.io/healthcheck-path: /health
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /api/v1/events
+            pathType: Prefix
+            backend:
+              service:
+                name: event-service
+                port:
+                  number: 5001
+          - path: /api/v1/organiser/events
+            pathType: Prefix
+            backend:
+              service:
+                name: event-service
+                port:
+                  number: 5001
+          - path: /api/v1/capacity
+            pathType: Prefix
+            backend:
+              service:
+                name: reservation-service
+                port:
+                  number: 5002
+          - path: /api/v1/reservations
+            pathType: Prefix
+            backend:
+              service:
+                name: reservation-service
+                port:
+                  number: 5002
+          - path: /api/v1/payments
+            pathType: Prefix
+            backend:
+              service:
+                name: reservation-service
+                port:
+                  number: 5002
+          - path: /api/v1/tickets
+            pathType: Prefix
+            backend:
+              service:
+                name: ticketing-service
+                port:
+                  number: 5003
+          - path: /api/v1/validations
+            pathType: Prefix
+            backend:
+              service:
+                name: ticketing-service
+                port:
+                  number: 5003
+

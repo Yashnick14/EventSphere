@@ -1,0 +1,78 @@
+name: eventsphere
+x-local: &local
+  EVENTSPHERE_LOCAL_DOCKER: "1"
+  DYNAMODB_ENDPOINT: ${DOCKER_DB:?Missing DOCKER_DB}
+  API_DOCS: "off"
+  HOST: ${DOCKER_BIND:?Missing DOCKER_BIND}
+  LOCAL_DB_ORIGIN: ${DOCKER_DB}
+  LOCAL_EVENT_ORIGIN: ${DOCKER_EVENT}
+  LOCAL_RESERVATION_ORIGIN: ${DOCKER_RESERVATION}
+  LOCAL_TICKETING_ORIGIN: ${DOCKER_TICKETING}
+
+services:
+  event:
+    image: eventsphere-event:1.0
+    build: ./backend/event-service
+    ports: ["${HOST_BIND:?Missing HOST_BIND}:5001:5001"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://${HOST_BIND:?Missing HOST_BIND}:5001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    env_file:
+      - ./backend/event-service/.env
+    environment:
+      <<: *local
+      PORT: "5001"
+      RESERVATION_SERVICE_URL: ${DOCKER_RESERVATION:?Missing DOCKER_RESERVATION}
+      TICKETING_SERVICE_URL: ${DOCKER_TICKETING:?Missing DOCKER_TICKETING}
+
+  reservation:
+    image: eventsphere-reservation:1.0
+    build: ./backend/reservation-service
+    ports: ["${HOST_BIND:?Missing HOST_BIND}:5002:5002"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://${HOST_BIND:?Missing HOST_BIND}:5002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    env_file:
+      - ./backend/reservation-service/.env
+    environment:
+      <<: *local
+      PORT: "5002"
+      EVENT_SERVICE_URL: ${DOCKER_EVENT:?Missing DOCKER_EVENT}
+
+  ticketing:
+    image: eventsphere-ticketing:1.0
+    build: ./backend/ticketing-service
+    ports: ["${HOST_BIND:?Missing HOST_BIND}:5003:5003"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://${HOST_BIND:?Missing HOST_BIND}:5003/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    env_file:
+      - ./backend/ticketing-service/.env
+    environment:
+      <<: *local
+      PORT: "5003"
+      RESERVATION_SERVICE_URL: ${DOCKER_RESERVATION:?Missing DOCKER_RESERVATION}
+
+  worker:
+    image: eventsphere-ticketing:1.0
+    command: ["node", "ticketWorker.js"]
+    depends_on:
+      reservation:
+        condition: service_healthy
+    env_file:
+      - ./backend/ticketing-service/.env
+    environment:
+      <<: *local
+      PORT: "5003"
+      RESERVATION_SERVICE_URL: ${DOCKER_RESERVATION:?Missing DOCKER_RESERVATION}
+
+networks:
+  default:
+    external: true
+    name: eventsphere-local

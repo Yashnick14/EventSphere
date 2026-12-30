@@ -1,0 +1,57 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: EventSphere ticket issuance queues for the active region
+Resources:
+  DeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: EventSphere-TicketIssuance-DLQ
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 1209600
+  TicketQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: EventSphere-TicketIssuance
+      SqsManagedSseEnabled: true
+      VisibilityTimeout: 180
+      MessageRetentionPeriod: 345600
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DeadLetterQueue.Arn
+        maxReceiveCount: 5
+  RequireTLSTicketQueue:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref TicketQueue]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 'sqs:*'
+            Resource: !GetAtt TicketQueue.Arn
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+  RequireTLSDeadLetterQueue:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref DeadLetterQueue]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 'sqs:*'
+            Resource: !GetAtt DeadLetterQueue.Arn
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+Outputs:
+  TicketQueueArn:
+    Value: !GetAtt TicketQueue.Arn
+  TicketQueueUrl:
+    Value: !Ref TicketQueue
+  DeadLetterQueueArn:
+    Value: !GetAtt DeadLetterQueue.Arn
+  DeadLetterQueueUrl:
+    Value: !Ref DeadLetterQueue
+

@@ -1,0 +1,14 @@
+node_modules
+.env
+.env.*
+.git
+.gitignore
+coverage
+tests
+*.log
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+Dockerfile
+.dockerignore

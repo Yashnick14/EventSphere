@@ -1,0 +1,263 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: EventSphere Mumbai HTTP API. Supply the ALB HTTPS listener ARN to activate routing.
+Parameters:
+  ListenerArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^arn:aws:elasticloadbalancing:ap-south-1:970684563403:listener/app/.+$'
+  LinkGroup:
+    Type: String
+    Default: sg-0405df84881073866
+  PrivateSubnets:
+    Type: CommaDelimitedList
+    Default: 'subnet-0603b3324c62bd84c,subnet-0621d2b48d4e924c2,subnet-0e88510012ca4ac97'
+  ServerName:
+    Type: String
+    Default: eventsphere-yash.duckdns.org
+  PoolId:
+    Type: String
+    Default: ap-south-1_P7Q3iv5hw
+  ClientId:
+    Type: String
+    Default: 3u8tj7qp9clejeef4h2jleq76u
+Conditions:
+  Ready: !Not [!Equals [!Ref ListenerArn, '']]
+Resources:
+  Api:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: EventSphere-HTTP-API
+      ProtocolType: HTTP
+  Auth:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref Api
+      AuthorizerType: JWT
+      Name: EventSphere-Cognito
+      IdentitySource: ['$request.header.Authorization']
+      JwtConfiguration:
+        Audience: [!Ref ClientId]
+        Issuer: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${PoolId}'
+  Link:
+    Type: AWS::ApiGatewayV2::VpcLink
+    Condition: Ready
+    Properties:
+      Name: EventSphere-VPC-Link
+      SecurityGroupIds: [!Ref LinkGroup]
+      SubnetIds: !Ref PrivateSubnets
+  Backend:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      IntegrationType: HTTP_PROXY
+      IntegrationMethod: ANY
+      IntegrationUri: !Ref ListenerArn
+      ConnectionType: VPC_LINK
+      ConnectionId: !Ref Link
+      PayloadFormatVersion: '1.0'
+      TimeoutInMillis: 30000
+      RequestParameters:
+        'overwrite:path': '$request.path'
+      TlsConfig:
+        ServerNameToVerify: !Ref ServerName
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Condition: Ready
+    Properties:
+      RetentionInDays: 14
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      StageName: '$default'
+      AutoDeploy: true
+      AccessLogSettings:
+        DestinationArn: !GetAtt Logs.Arn
+        Format: '{"requestId":"$context.requestId","route":"$context.routeKey","status":"$context.status","durationMs":"$context.responseLatency"}'
+  GETEvents:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'GET /api/v1/events'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: NONE
+  GETEventsId:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'GET /api/v1/events/{id}'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: NONE
+  GETCapacityEventId:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'GET /api/v1/capacity/{eventId}'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: NONE
+  GETOrganiserEvents:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'GET /api/v1/organiser/events'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  GETOrganiserEventsAnalytics:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'GET /api/v1/organiser/events/analytics'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  POSTOrganiserEvents:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'POST /api/v1/organiser/events'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  PATCHOrganiserEventsId:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'PATCH /api/v1/organiser/events/{id}'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  DELETEOrganiserEventsId:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'DELETE /api/v1/organiser/events/{id}'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  POSTReservations:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'POST /api/v1/reservations'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  GETReservationsMine:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'GET /api/v1/reservations/mine'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  GETReservationsId:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'GET /api/v1/reservations/{id}'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  PATCHReservationsIdCancel:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'PATCH /api/v1/reservations/{id}/cancel'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  POSTPaymentsQuoteId:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'POST /api/v1/payments/quote/{id}'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  POSTPaymentsCreateOrderId:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'POST /api/v1/payments/create-order/{id}'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  POSTPaymentsCaptureOrderId:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'POST /api/v1/payments/capture-order/{id}'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  GETTicketsMine:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'GET /api/v1/tickets/mine'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  GETTicketsReservationId:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'GET /api/v1/tickets/reservation/{id}'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  POSTValidationsPreview:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'POST /api/v1/validations/preview'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  POSTValidationsScan:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'POST /api/v1/validations/scan'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+  GETValidationsHistory:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: Ready
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'GET /api/v1/validations/history'
+      Target: !Sub 'integrations/${Backend}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Auth
+Outputs:
+  ApiEndpoint:
+    Value: !GetAtt Api.ApiEndpoint
+  RoutingEnabled:
+    Value: !If [Ready, 'true', 'false']
+  LinkId:
+    Condition: Ready
+    Value: !Ref Link

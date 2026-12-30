@@ -1,0 +1,142 @@
+﻿AWSTemplateFormatVersion: '2010-09-09'
+Description: EventSphere email sign-in and user groups
+
+Resources:
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: EventSphere-Users
+      UserPoolTier: LITE
+      LambdaConfig:
+        PostConfirmation: !GetAtt AssignAttendee.Arn
+      UsernameAttributes: [email]
+      UsernameConfiguration:
+        CaseSensitive: false
+      AutoVerifiedAttributes: [email]
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+
+  WebClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: EventSphere-React
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      ReadAttributes: [email, email_verified, name]
+      WriteAttributes: [email, name]
+
+  AttendeeGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: Attendee
+      UserPoolId: !Ref UserPool
+
+  OrganiserGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: Organiser
+      UserPoolId: !Ref UserPool
+
+  StaffGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: Staff
+      UserPoolId: !Ref UserPool
+
+  ConfirmationLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-AssignAttendee'
+      RetentionInDays: 7
+
+  ConfirmationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: WriteFunctionLogs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ConfirmationLogs.Arn
+
+  # Separate policy avoids a circular dependency with UserPool.
+  GroupPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: AddConfirmedUser
+      Roles: [!Ref ConfirmationRole]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: cognito-idp:AdminAddUserToGroup
+            Resource: !GetAtt UserPool.Arn
+
+  AssignAttendee:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-AssignAttendee'
+      Runtime: nodejs22.x
+      Handler: index.handler
+      Timeout: 5
+      Role: !GetAtt ConfirmationRole.Arn
+      Code:
+        ZipFile: |
+          const { CognitoIdentityProviderClient, AdminAddUserToGroupCommand } =
+            require("@aws-sdk/client-cognito-identity-provider");
+          const client = new CognitoIdentityProviderClient({ maxAttempts: 2 });
+
+          exports.handler = async (event) => {
+            if (event.triggerSource !== "PostConfirmation_ConfirmSignUp") return event;
+            if (event.request.userAttributes.email_verified !== "true") return event;
+
+            await client.send(new AdminAddUserToGroupCommand({
+              UserPoolId: event.userPoolId,
+              Username: event.userName,
+              GroupName: "Attendee"
+            }));
+            return event;
+          };
+
+  AllowCognito:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref AssignAttendee
+      Action: lambda:InvokeFunction
+      Principal: cognito-idp.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !GetAtt UserPool.Arn
+
+Outputs:
+  UserPoolId:
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Value: !Ref WebClient
+  Region:
+    Value: !Ref AWS::Region
+

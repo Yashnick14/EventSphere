@@ -1,0 +1,9 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Install after EventSphere EKS workers are ready. Delete after removing TLS custom resources.
+Resources:
+  CertManager:
+    Type: AWS::EKS::Addon
+    Properties:
+      ClusterName: eventsphere
+      AddonName: cert-manager
+      AddonVersion: v1.22.0-eksbuild.1

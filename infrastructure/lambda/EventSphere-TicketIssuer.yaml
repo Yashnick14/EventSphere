@@ -1,0 +1,109 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: EventSphere Mumbai ticket issuer - disabled until HTTPS reservation API is ready
+Parameters:
+  IssuerRoleArn:
+    Type: String
+  ReservationOrigin:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^https://[a-zA-Z0-9.-]+(:[0-9]+)?$'
+  EnableWorker:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true','false']
+Rules:
+  RequireOrigin:
+    Assertions:
+      - Assert: !Or [!Equals [!Ref EnableWorker, 'false'], !Not [!Equals [!Ref ReservationOrigin, '']]]
+        AssertDescription: Configure the reservation HTTPS origin before enabling the worker.
+Conditions:
+  Active: !Equals [!Ref EnableWorker, 'true']
+Resources:
+  ConsumeQueue:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: EventSphereConsumeTickets
+      Roles:
+        - !Select [1, !Split ['/', !Ref IssuerRoleArn]]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes]
+            Resource: !Sub 'arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:EventSphere-TicketIssuance'
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/EventSphere-TicketIssuer
+      RetentionInDays: 7
+  Issuer:
+    Type: AWS::Lambda::Function
+    DependsOn: [Logs, ConsumeQueue]
+    Properties:
+      FunctionName: EventSphere-TicketIssuer
+      Runtime: nodejs22.x
+      Handler: index.handler
+      Timeout: 30
+      MemorySize: 256
+      Role: !Ref IssuerRoleArn
+      Environment:
+        Variables:
+          RESERVATION_SERVICE_URL: !Ref ReservationOrigin
+      Code:
+        ZipFile: |
+          const {SecretsManagerClient,GetSecretValueCommand}=require("@aws-sdk/client-secrets-manager");
+          const {DynamoDBClient}=require("@aws-sdk/client-dynamodb");
+          const {DynamoDBDocumentClient,PutCommand,GetCommand}=require("@aws-sdk/lib-dynamodb");
+          const db=DynamoDBDocumentClient.from(new DynamoDBClient({}));
+          const secrets=new SecretsManagerClient({});
+          const TableName="EventSphere-Tickets";
+          
+          exports.handler=async ({Records})=>{
+            if(Records.length!==1) throw Error("Expected one SQS record");
+            const {requestId:id,correlationId}=JSON.parse(Records[0].body);
+            if(typeof id!=="string" || !id.trim()) throw Error("Missing request ID");
+            const origin=new URL(process.env.RESERVATION_SERVICE_URL);
+            if(origin.protocol!=="https:") throw Error("HTTPS required");
+            const {SecretString:key}=await secrets.send(new GetSecretValueCommand({SecretId:"EventSphere/ISSUANCE_KEY"}));
+            if(!key || key.length<32) throw Error("Missing service credential");
+            async function call(operation,fields={}){
+              const response=await fetch(origin.origin+"/internal/v1/issuance/"+operation,{
+                method:"POST",redirect:"error",signal:AbortSignal.timeout(4500),
+                headers:{"Content-Type":"application/json",Authorization:"Bearer "+key,
+                  "X-Correlation-ID":/^[a-f0-9-]{36}$/i.test(correlationId)?correlationId:crypto.randomUUID()},
+                body:JSON.stringify({id,...fields})
+              });
+              if(!response.ok) throw Error(operation+" failed "+response.status);
+              return response.json();
+            }
+            const {request}=await call("lookup");
+            if(!request || request.requestId!==id) throw Error("Unknown request");
+            if(request.status==="COMPLETED") return;
+            if(request.status!=="PENDING" || request.issuedCount || request.ticketIds?.length ||
+               !Number.isInteger(request.quantity)||request.quantity<1||request.quantity>20)
+              throw Error("Invalid group request");
+            const pos={offset:0,retries:request.retryCount??0};
+            const {ids,job}=await call("allocate",pos);
+            const fields=["reservationId","eventId","attendeeId","ticketPrice","currency","quantity"];
+            if(!Array.isArray(ids)||ids.length!==1||!ids[0]||job.reservationId!==id||
+               fields.some(k=>request[k]==null||job[k]!==request[k])) throw Error("Invalid allocation");
+            const ticket={ticketId:ids[0],ticketNumber:1,ticketStatus:"VALID",issuedAt:new Date().toISOString()};
+            for(const field of fields) ticket[field]=job[field];
+            try{
+              await db.send(new PutCommand({TableName,Item:ticket,ConditionExpression:"attribute_not_exists(ticketId)"}));
+            }catch(err){
+              if(err.name!=="ConditionalCheckFailedException") throw err;
+              const {Item}=await db.send(new GetCommand({TableName,Key:{ticketId:ids[0]},ConsistentRead:true}));
+              if(!Item||Item.ticketNumber!==1||fields.some(k=>Item[k]!==ticket[k])) throw Error("Conflicting ticket");
+            }
+            await call("complete",{...pos,ids});
+            console.log(JSON.stringify({event:"ticket_issued",correlationId,quantity:ticket.quantity}));
+          };
+  QueueTrigger:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      FunctionName: !Ref Issuer
+      EventSourceArn: !Sub 'arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:EventSphere-TicketIssuance'
+      BatchSize: 1
+      Enabled: !If [Active, true, false]
+

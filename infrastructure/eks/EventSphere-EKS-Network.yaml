@@ -1,0 +1,112 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: EventSphere Mumbai pod networking role and optional outbound routes
+Parameters:
+  Mode:
+    Type: String
+    AllowedValues: [Disabled, Pilot, MultiAZ]
+    Default: Disabled
+  PublicA:
+    Type: AWS::EC2::Subnet::Id
+  PrivateRoutesA:
+    Type: String
+    AllowedPattern: 'rtb-[0-9a-f]+'
+  PublicB:
+    Type: AWS::EC2::Subnet::Id
+  PrivateRoutesB:
+    Type: String
+    AllowedPattern: 'rtb-[0-9a-f]+'
+  PublicC:
+    Type: AWS::EC2::Subnet::Id
+  PrivateRoutesC:
+    Type: String
+    AllowedPattern: 'rtb-[0-9a-f]+'
+Conditions:
+  Enabled: !Not [!Equals [!Ref Mode, Disabled]]
+  PerZone: !Equals [!Ref Mode, MultiAZ]
+Resources:
+  CniRole:
+    Type: AWS::IAM::Role
+    Properties:
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonEKS_CNI_Policy'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: pods.eks.amazonaws.com
+            Action: [sts:AssumeRole, sts:TagSession]
+            Condition:
+              StringEquals:
+                aws:RequestTag/kubernetes-namespace: kube-system
+                aws:RequestTag/kubernetes-service-account: aws-node
+                aws:RequestTag/eks-cluster-arn: !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/eventsphere'
+  AddressA:
+    Type: AWS::EC2::EIP
+    Condition: Enabled
+    Properties:
+      Domain: vpc
+  NatA:
+    Type: AWS::EC2::NatGateway
+    Condition: Enabled
+    Properties:
+      AllocationId: !GetAtt AddressA.AllocationId
+      SubnetId: !Ref PublicA
+      Tags:
+        - Key: Name
+          Value: EventSphere-NAT-A
+  RouteA:
+    Type: AWS::EC2::Route
+    Condition: Enabled
+    Properties:
+      RouteTableId: !Ref PrivateRoutesA
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatA
+  AddressB:
+    Type: AWS::EC2::EIP
+    Condition: PerZone
+    Properties:
+      Domain: vpc
+  NatB:
+    Type: AWS::EC2::NatGateway
+    Condition: PerZone
+    Properties:
+      AllocationId: !GetAtt AddressB.AllocationId
+      SubnetId: !Ref PublicB
+      Tags:
+        - Key: Name
+          Value: EventSphere-NAT-B
+  RouteB:
+    Type: AWS::EC2::Route
+    Condition: Enabled
+    Properties:
+      RouteTableId: !Ref PrivateRoutesB
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !If [PerZone, !Ref NatB, !Ref NatA]
+  AddressC:
+    Type: AWS::EC2::EIP
+    Condition: PerZone
+    Properties:
+      Domain: vpc
+  NatC:
+    Type: AWS::EC2::NatGateway
+    Condition: PerZone
+    Properties:
+      AllocationId: !GetAtt AddressC.AllocationId
+      SubnetId: !Ref PublicC
+      Tags:
+        - Key: Name
+          Value: EventSphere-NAT-C
+  RouteC:
+    Type: AWS::EC2::Route
+    Condition: Enabled
+    Properties:
+      RouteTableId: !Ref PrivateRoutesC
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !If [PerZone, !Ref NatC, !Ref NatA]
+Outputs:
+  CniRoleArn:
+    Value: !GetAtt CniRole.Arn
+  NetworkMode:
+    Value: !Ref Mode
+

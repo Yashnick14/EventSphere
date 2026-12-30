@@ -1,0 +1,195 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: EventSphere Mumbai or Hyderabad VPC - three zones, no NAT or compute
+Mappings:
+  RegionalNetwork:
+    ap-south-1:
+      Vpc: 10.0.0.0/16
+      PublicA: 10.0.1.0/24
+      PrivateA: 10.0.16.0/20
+      PublicB: 10.0.2.0/24
+      PrivateB: 10.0.32.0/20
+      PublicC: 10.0.3.0/24
+      PrivateC: 10.0.48.0/20
+    ap-south-2:
+      Vpc: 10.1.0.0/16
+      PublicA: 10.1.1.0/24
+      PrivateA: 10.1.16.0/20
+      PublicB: 10.1.2.0/24
+      PrivateB: 10.1.32.0/20
+      PublicC: 10.1.3.0/24
+      PrivateC: 10.1.48.0/20
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !FindInMap [RegionalNetwork, !Ref AWS::Region, Vpc]
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - {Key: Name, Value: EventSphere-VPC}
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+  Attachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      InternetGatewayId: !Ref InternetGateway
+      VpcId: !Ref Vpc
+  PublicRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Name, Value: EventSphere-Public}
+  InternetRoute:
+    Type: AWS::EC2::Route
+    DependsOn: Attachment
+    Properties:
+      RouteTableId: !Ref PublicRoutes
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+  PrivateRoutesA:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Name, Value: EventSphere-Private-A}
+  PublicA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [0, !GetAZs '']
+      CidrBlock: !FindInMap [RegionalNetwork, !Ref AWS::Region, PublicA]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - {Key: Name, Value: EventSphere-Public-A}
+        - {Key: kubernetes.io/role/elb, Value: '1'}
+  PublicAAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicA
+      RouteTableId: !Ref PublicRoutes
+  PrivateA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [0, !GetAZs '']
+      CidrBlock: !FindInMap [RegionalNetwork, !Ref AWS::Region, PrivateA]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - {Key: Name, Value: EventSphere-Private-A}
+        - {Key: kubernetes.io/role/internal-elb, Value: '1'}
+  PrivateAAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateA
+      RouteTableId: !Ref PrivateRoutesA
+  PrivateRoutesB:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Name, Value: EventSphere-Private-B}
+  PublicB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [1, !GetAZs '']
+      CidrBlock: !FindInMap [RegionalNetwork, !Ref AWS::Region, PublicB]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - {Key: Name, Value: EventSphere-Public-B}
+        - {Key: kubernetes.io/role/elb, Value: '1'}
+  PublicBAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicB
+      RouteTableId: !Ref PublicRoutes
+  PrivateB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [1, !GetAZs '']
+      CidrBlock: !FindInMap [RegionalNetwork, !Ref AWS::Region, PrivateB]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - {Key: Name, Value: EventSphere-Private-B}
+        - {Key: kubernetes.io/role/internal-elb, Value: '1'}
+  PrivateBAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateB
+      RouteTableId: !Ref PrivateRoutesB
+  PrivateRoutesC:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Name, Value: EventSphere-Private-C}
+  PublicC:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [2, !GetAZs '']
+      CidrBlock: !FindInMap [RegionalNetwork, !Ref AWS::Region, PublicC]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - {Key: Name, Value: EventSphere-Public-C}
+        - {Key: kubernetes.io/role/elb, Value: '1'}
+  PublicCAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicC
+      RouteTableId: !Ref PublicRoutes
+  PrivateC:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [2, !GetAZs '']
+      CidrBlock: !FindInMap [RegionalNetwork, !Ref AWS::Region, PrivateC]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - {Key: Name, Value: EventSphere-Private-C}
+        - {Key: kubernetes.io/role/internal-elb, Value: '1'}
+  PrivateCAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateC
+      RouteTableId: !Ref PrivateRoutesC
+  S3Endpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Gateway
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.s3'
+      RouteTableIds: [!Ref PrivateRoutesA, !Ref PrivateRoutesB, !Ref PrivateRoutesC]
+  DynamoDBEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Gateway
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.dynamodb'
+      RouteTableIds: [!Ref PrivateRoutesA, !Ref PrivateRoutesB, !Ref PrivateRoutesC]
+Outputs:
+  VpcId:
+    Value: !Ref Vpc
+  PublicRoutesId:
+    Value: !Ref PublicRoutes
+  PrivateRoutesAId:
+    Value: !Ref PrivateRoutesA
+  PublicAId:
+    Value: !Ref PublicA
+  PrivateAId:
+    Value: !Ref PrivateA
+  PrivateRoutesBId:
+    Value: !Ref PrivateRoutesB
+  PublicBId:
+    Value: !Ref PublicB
+  PrivateBId:
+    Value: !Ref PrivateB
+  PrivateRoutesCId:
+    Value: !Ref PrivateRoutesC
+  PublicCId:
+    Value: !Ref PublicC
+  PrivateCId:
+    Value: !Ref PrivateC
+

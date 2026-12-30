@@ -1,0 +1,60 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: EventSphere Mumbai expiry schedule. Deploy in ap-south-1 only.
+Parameters:
+  Mode:
+    Type: String
+    Default: DryRun
+    AllowedValues: [DryRun, Live, Disabled]
+Conditions:
+  Live: !Equals [!Ref Mode, Live]
+  Disabled: !Equals [!Ref Mode, Disabled]
+Resources:
+  ScheduleGroup:
+    Type: AWS::Scheduler::ScheduleGroup
+    Properties:
+      Name: eventsphere-expiry
+  InvokeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnEquals:
+                aws:SourceArn: !GetAtt ScheduleGroup.Arn
+      Policies:
+        - PolicyName: InvokeExpiryOnly
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub 'arn:aws:lambda:ap-south-1:${AWS::AccountId}:function:EventSphere-ReservationExpiry'
+  ExpirySchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: EventSphere-ReservationExpiry-Minute
+      GroupName: !Ref ScheduleGroup
+      State: !If [Disabled, DISABLED, ENABLED]
+      ScheduleExpression: rate(1 minute)
+      FlexibleTimeWindow:
+        Mode: 'OFF'
+      Target:
+        Arn: !Sub 'arn:aws:lambda:ap-south-1:${AWS::AccountId}:function:EventSphere-ReservationExpiry'
+        RoleArn: !GetAtt InvokeRole.Arn
+        Input: !If [Live, '{"dryRun":false}', '{"dryRun":true}']
+        RetryPolicy:
+          MaximumEventAgeInSeconds: 120
+          MaximumRetryAttempts: 2
+Outputs:
+  ScheduleArn:
+    Value: !Sub arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${ScheduleGroup}/EventSphere-ReservationExpiry-Minute
+  CurrentMode:
+    Value: !Ref Mode
+

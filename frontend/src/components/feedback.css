@@ -1,0 +1,12 @@
+html:has(dialog.es-dialog[open]) { overflow: hidden; }
+.es-dialog { margin:auto; width:min(460px,94vw); max-height:94dvh; background:transparent; color:#091b33; overflow:visible; border:0; }
+.es-dialog.es-wide { width:min(740px,94vw); }
+.es-dialog::backdrop { background:rgba(1,8,21,.7); backdrop-filter:blur(5px); }
+.es-dialog-inner { max-height:92dvh; overflow:auto; overscroll-behavior:contain; background:white; border-radius:20px; box-shadow:0 24px 90px #02091a55; }
+.es-dialog-inner > header { position:sticky; top:0; z-index:1; background:linear-gradient(105deg,#061222,#0a305d); }
+.es-dialog button:not(:disabled),.es-toast button {cursor:pointer}
+.es-dialog button:disabled {opacity:.55}
+@media (prefers-reduced-motion:no-preference) {
+  .es-dialog-inner { animation:es-enter .18s ease-out; }
+  @keyframes es-enter { from {opacity:0;transform:translateY(-8px)} }
+}

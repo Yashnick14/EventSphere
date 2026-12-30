@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: eventsphere
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: eventsphere-settings
+  namespace: eventsphere
+data:
+  FRONTEND_ORIGIN: "https://d2niywy46u7bo9.cloudfront.net"
+  COGNITO_USER_POOL_ID: "ap-south-1_P7Q3iv5hw"
+  COGNITO_CLIENT_ID: "3u8tj7qp9clejeef4h2jleq76u"
+  EVENT_SERVICE_URL: "https://event-service:5001"
+  RESERVATION_SERVICE_URL: "https://reservation-service:5002"
+  TICKETING_SERVICE_URL: "https://ticketing-service:5003"
+  PAYPAL_BASE_URL: "https://api-m.sandbox.paypal.com"
+  EXCHANGE_RATE_URL: "https://open.er-api.com/v6/latest/USD"

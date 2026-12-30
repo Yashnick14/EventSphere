@@ -1,0 +1,424 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: event-service
+  namespace: eventsphere
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: event-service
+  namespace: eventsphere
+spec:
+  selector:
+    app: event-service
+  ports:
+    - name: https
+      port: 5001
+      targetPort: 5001
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: event-service
+  namespace: eventsphere
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: event-service
+  template:
+    metadata:
+      labels:
+        app: event-service
+    spec:
+      serviceAccountName: event-service
+      volumes:
+        - name: tls
+          secret:
+            secretName: event-service-tls
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: event-service
+      containers:
+        - name: event-service
+          image: REGISTRY/eventsphere/event-service:1.1
+          command:
+            - node
+            - eks.js
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: AWS_REGION
+              value: ap-south-1
+            - name: HOST
+              value: 0.0.0.0
+            - name: PORT
+              value: "5001"
+            - name: NODE_EXTRA_CA_CERTS
+              value: /tls/ca.crt
+          envFrom:
+            - configMapRef:
+                name: eventsphere-settings
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            runAsNonRoot: true
+            runAsUser: 1000
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          ports:
+            - containerPort: 5001
+          readinessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /health
+              port: 5001
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /health
+              port: 5001
+            periodSeconds: 10
+            timeoutSeconds: 3
+            initialDelaySeconds: 30
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: event-recovery
+  namespace: eventsphere
+spec:
+  schedule: "* * * * *"
+  suspend: true
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 240
+      template:
+        spec:
+          serviceAccountName: event-service
+          volumes:
+            - name: tls
+              secret:
+                secretName: event-service-tls
+          restartPolicy: Never
+          containers:
+            - name: event-service
+              image: REGISTRY/eventsphere/event-service:1.1
+              command:
+                - node
+                - eks.js
+              env:
+                - name: NODE_ENV
+                  value: production
+                - name: AWS_REGION
+                  value: ap-south-1
+                - name: HOST
+                  value: 0.0.0.0
+                - name: PORT
+                  value: "5001"
+                - name: NODE_EXTRA_CA_CERTS
+                  value: /tls/ca.crt
+              envFrom:
+                - configMapRef:
+                    name: eventsphere-settings
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                runAsNonRoot: true
+                runAsUser: 1000
+              volumeMounts:
+                - name: tls
+                  mountPath: /tls
+                  readOnly: true
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  memory: 512Mi
+              args:
+                - job
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: reservation-service
+  namespace: eventsphere
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reservation-service
+  namespace: eventsphere
+spec:
+  selector:
+    app: reservation-service
+  ports:
+    - name: https
+      port: 5002
+      targetPort: 5002
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reservation-service
+  namespace: eventsphere
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: reservation-service
+  template:
+    metadata:
+      labels:
+        app: reservation-service
+    spec:
+      serviceAccountName: reservation-service
+      volumes:
+        - name: tls
+          secret:
+            secretName: reservation-service-tls
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: reservation-service
+      containers:
+        - name: reservation-service
+          image: REGISTRY/eventsphere/reservation-service:1.1
+          command:
+            - node
+            - eks.js
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: AWS_REGION
+              value: ap-south-1
+            - name: HOST
+              value: 0.0.0.0
+            - name: PORT
+              value: "5002"
+            - name: NODE_EXTRA_CA_CERTS
+              value: /tls/ca.crt
+          envFrom:
+            - configMapRef:
+                name: eventsphere-settings
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            runAsNonRoot: true
+            runAsUser: 1000
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          ports:
+            - containerPort: 5002
+          readinessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /health
+              port: 5002
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /health
+              port: 5002
+            periodSeconds: 10
+            timeoutSeconds: 3
+            initialDelaySeconds: 30
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: reservation-recovery
+  namespace: eventsphere
+spec:
+  schedule: "* * * * *"
+  suspend: true
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 240
+      template:
+        spec:
+          serviceAccountName: reservation-service
+          volumes:
+            - name: tls
+              secret:
+                secretName: reservation-service-tls
+          restartPolicy: Never
+          containers:
+            - name: reservation-service
+              image: REGISTRY/eventsphere/reservation-service:1.1
+              command:
+                - node
+                - eks.js
+              env:
+                - name: NODE_ENV
+                  value: production
+                - name: AWS_REGION
+                  value: ap-south-1
+                - name: HOST
+                  value: 0.0.0.0
+                - name: PORT
+                  value: "5002"
+                - name: NODE_EXTRA_CA_CERTS
+                  value: /tls/ca.crt
+              envFrom:
+                - configMapRef:
+                    name: eventsphere-settings
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                runAsNonRoot: true
+                runAsUser: 1000
+              volumeMounts:
+                - name: tls
+                  mountPath: /tls
+                  readOnly: true
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  memory: 512Mi
+              args:
+                - job
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ticketing-service
+  namespace: eventsphere
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ticketing-service
+  namespace: eventsphere
+spec:
+  selector:
+    app: ticketing-service
+  ports:
+    - name: https
+      port: 5003
+      targetPort: 5003
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ticketing-service
+  namespace: eventsphere
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: ticketing-service
+  template:
+    metadata:
+      labels:
+        app: ticketing-service
+    spec:
+      serviceAccountName: ticketing-service
+      volumes:
+        - name: tls
+          secret:
+            secretName: ticketing-service-tls
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: ticketing-service
+      containers:
+        - name: ticketing-service
+          image: REGISTRY/eventsphere/ticketing-service:1.1
+          command:
+            - node
+            - eks.js
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: AWS_REGION
+              value: ap-south-1
+            - name: HOST
+              value: 0.0.0.0
+            - name: PORT
+              value: "5003"
+            - name: NODE_EXTRA_CA_CERTS
+              value: /tls/ca.crt
+          envFrom:
+            - configMapRef:
+                name: eventsphere-settings
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            runAsNonRoot: true
+            runAsUser: 1000
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          ports:
+            - containerPort: 5003
+          readinessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /health
+              port: 5003
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /health
+              port: 5003
+            periodSeconds: 10
+            timeoutSeconds: 3
+            initialDelaySeconds: 30

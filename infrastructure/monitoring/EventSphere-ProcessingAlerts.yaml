@@ -1,0 +1,147 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: EventSphere Mumbai ticket and reservation alerts
+Parameters:
+  AlertEmail:
+    Type: String
+    NoEcho: true
+    AllowedPattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+Resources:
+  Alerts:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: EventSphere
+  Email:
+    Type: AWS::SNS::Subscription
+    Properties:
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+      TopicArn: !Ref Alerts
+  PipeDeadLetters:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: EventSphere-PipeDeadLetters
+      AlarmDescription: EventSphere-TicketPipe-DLQ ApproximateNumberOfMessagesVisible reached 1 in Mumbai
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: EventSphere-TicketPipe-DLQ
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  IssuerDeadLetters:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: EventSphere-IssuerDeadLetters
+      AlarmDescription: EventSphere-TicketIssuance-DLQ ApproximateNumberOfMessagesVisible reached 1 in Mumbai
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: EventSphere-TicketIssuance-DLQ
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  OldTickets:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: EventSphere-OldTickets
+      AlarmDescription: EventSphere-TicketIssuance ApproximateAgeOfOldestMessage reached 300 seconds in Mumbai
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: EventSphere-TicketIssuance
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 300
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  TicketIssuerErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: EventSphere-TicketIssuerErrors
+      AlarmDescription: EventSphere-TicketIssuer Errors reached 1 in Mumbai
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: EventSphere-TicketIssuer
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  TicketIssuerThrottles:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: EventSphere-TicketIssuerThrottles
+      AlarmDescription: EventSphere-TicketIssuer Throttles reached 1 in Mumbai
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: EventSphere-TicketIssuer
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  ReservationExpiryErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: EventSphere-ReservationExpiryErrors
+      AlarmDescription: EventSphere-ReservationExpiry Errors reached 1 in Mumbai
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: EventSphere-ReservationExpiry
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  ReservationExpiryThrottles:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: EventSphere-ReservationExpiryThrottles
+      AlarmDescription: EventSphere-ReservationExpiry Throttles reached 1 in Mumbai
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: EventSphere-ReservationExpiry
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+Outputs:
+  TopicArn:
+    Value: !Ref Alerts
