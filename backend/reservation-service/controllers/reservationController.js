@@ -1,4 +1,8 @@
-import { correlationId, resumeTrace, logEvent } from "../services/observability.js";
+import {
+  correlationId,
+  resumeTrace,
+  logEvent,
+} from "../services/observability.js";
 import { validQuantity, limitMessage } from "../services/bookingLimit.js";
 import { getBookingEvent } from "../services/eventService.js";
 import axios from "axios";
@@ -67,16 +71,20 @@ export async function createReservation(req, res) {
       event.ticketPrice < 0 ||
       event.currency !== "LKR" ||
       (event.revision !== undefined &&
-        (!Number.isSafeInteger(event.revision) || event.revision < 1))
+        (!Number.isSafeInteger(event.revision) || event.revision < 0))
     ) {
       return res.status(502).json({
         message: "Invalid response from Event Service",
       });
     }
 
-    const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Colombo" }).format(new Date());
+    const day = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Colombo",
+    }).format(new Date());
     if (!event.eventDate || event.eventDate < day || event.deletedAt) {
-      return res.status(409).json({ message: "This event is no longer available." });
+      return res
+        .status(409)
+        .json({ message: "This event is no longer available." });
     }
 
     // Create reservation details
@@ -98,11 +106,11 @@ export async function createReservation(req, res) {
     // Save reservation and reduce available capacity
     await saveReservation(reservation, event.revision ?? 0);
 
-    logEvent("reservation_created","info",{quantity});
+    logEvent("reservation_created", "info", { quantity });
     res.status(201).json(reservation);
   } catch (error) {
     // Avoid logging sensitive authentication details
-    logEvent("reservation_creation_failed","error",{error});
+    logEvent("reservation_creation_failed", "error", { error });
 
     // Transaction failed
     if (error.name === "TransactionCanceledException") {
@@ -145,7 +153,7 @@ export async function getReservation(req, res) {
 
     res.status(200).json(reservation);
   } catch (error) {
-    logEvent("reservation_retrieval_failed","error",{error});
+    logEvent("reservation_retrieval_failed", "error", { error });
 
     res.status(500).json({
       message: "Failed to retrieve reservation",
@@ -184,7 +192,7 @@ export async function cancelReservation(req, res) {
       reservationStatus: "CANCELLED",
     });
   } catch (error) {
-    logEvent("reservation_cancellation_failed","error",{error});
+    logEvent("reservation_cancellation_failed", "error", { error });
 
     if (error.name === "TransactionCanceledException") {
       return res.status(409).json({
