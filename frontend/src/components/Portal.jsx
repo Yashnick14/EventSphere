@@ -56,13 +56,6 @@ export function Portal({
         <div className="wrap relative">
           <div className="es-mast">
             <div>
-              <p className="es-eyebrow">
-                {organiser
-                  ? "Organiser · Local preview"
-                  : staff
-                    ? "EventSphere staff"
-                    : "Attendee · Guest access"}
-              </p>
               <h1 className="hero-title">{title}</h1>
             </div>
             {organiser && path !== "/organiser/create" && (

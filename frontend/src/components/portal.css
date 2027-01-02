@@ -31,26 +31,9 @@
 .es-portal .secondary {
   font-size: 0.875rem;
 }
-.es-eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  color: #80c3ff;
-  text-transform: uppercase;
-  font-weight: 600;
-  letter-spacing: 0.23em;
-  font-size: 0.72rem;
-}
-.es-eyebrow:before {
-  content: "";
-  width: 2.2rem;
-  height: 2px;
-  background: #148bff;
-}
 .es-tabs {
   display: flex;
   gap: 2.4rem;
-  border-top: 1px solid #ffffff36;
 }
 .es-tabs a {
   display: flex;
@@ -62,19 +45,12 @@
   font-weight: 500;
   font-size: 0.92rem;
 }
-.es-tabs a:hover,
-.es-tabs [aria-current] {
+.es-tabs a:hover {
   color: white;
 }
-.es-tabs [aria-current] svg {
-  color: #63baff;
-}
-.es-tabs [aria-current]:after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 3px;
-  background: #148bff;
+.es-tabs [aria-current] {
+  color: #87caff;
+  font-weight: 600;
 }
 .es-content {
   padding-block: 2.3rem 4.5rem;

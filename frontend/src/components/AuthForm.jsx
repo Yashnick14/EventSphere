@@ -1,6 +1,7 @@
+import Brand from "./Brand";
 import { useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
-import { Ticket, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import toast from "react-hot-toast";
 
 import AuthModal from "./AuthModal";
@@ -137,8 +138,7 @@ export default function AuthForm({ register = false }) {
           className="flex items-center gap-2
           text-xl font-bold text-blue-700"
         >
-          <Ticket aria-hidden="true" />
-          EventSphere
+          <Brand />
         </Link>
 
         {/* Heading */}

@@ -1,3 +1,4 @@
+import Brand from "./Brand";
 import { useState } from "react";
 import {
   Link,
@@ -88,27 +89,7 @@ export default function Navbar() {
           onClick={() => setOpen(false)}
           className="flex items-center gap-3"
         >
-          <svg
-            width="42"
-            height="34"
-            viewBox="0 0 48 36"
-            fill="none"
-            stroke="#148BFF"
-            aria-hidden="true"
-          >
-            <circle cx="24" cy="18" r="14" strokeWidth="5" />
-
-            <ellipse
-              cx="24"
-              cy="18"
-              rx="24"
-              ry="7"
-              strokeWidth="3"
-              transform="rotate(-29 24 18)"
-            />
-          </svg>
-
-          <span className="logo text-xl md:text-2xl">EventSphere</span>
+          <Brand />
         </Link>
 
         {/* Search Bar */}
